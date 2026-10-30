@@ -118,6 +118,22 @@ body {
   border-radius: 999px;
 }
 
+.brand-link {
+  background: linear-gradient(180deg, rgba(60, 25, 95, 0.95), rgba(30, 12, 52, 0.95));
+  border: 2px solid #ff9f2e;
+  animation: brandGlow 2s ease-in-out infinite;
+}
+.brand-link:hover { border-color: #ffe66d; }
+@keyframes brandGlow {
+  0%, 100% { box-shadow: 0 0 4px rgba(255, 159, 46, 0.4); }
+  50% { box-shadow: 0 0 14px rgba(255, 159, 46, 0.95); }
+}
+.brand-arrow { animation: brandNudge 1s ease-in-out infinite; }
+@keyframes brandNudge {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(3px); }
+}
+
 /* ---------- Animations ---------- */
 /* ---------- Locomotion (natural running) ----------
    --step is the duration of a single footstep; a full gait cycle is 2 steps.
@@ -212,6 +228,22 @@ body {
   100% { transform: translateY(-170%) scale(1); opacity: 0; }
 }
 .anim-float { animation: floatUp 0.9s ease-out forwards; }
+
+.pickup-orb {
+  background: radial-gradient(circle, rgba(255, 230, 109, 0.55), rgba(255, 230, 109, 0.12) 70%);
+  border: 2px solid #ffe66d;
+  box-shadow: 0 0 14px rgba(255, 230, 109, 0.8);
+}
+@keyframes pickupBob {
+  0%, 100% { transform: translateY(-4px) scale(1); }
+  50% { transform: translateY(4px) scale(1.08); }
+}
+.anim-pickup { animation: pickupBob 1s ease-in-out infinite; }
+@keyframes pickupExpire {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+.anim-pickup-expire { animation: pickupExpire 0.3s linear infinite; }
 
 @keyframes hitFlash {
   0% { filter: brightness(3) saturate(0); transform: scale(1.15); }

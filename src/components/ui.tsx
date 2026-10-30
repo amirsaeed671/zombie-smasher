@@ -62,7 +62,7 @@ export function useFullscreen() {
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
     } else {
-      document.documentElement.requestFullscreen().catch(() => {});
+      document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
     }
   }, []);
   return { isFullscreen, toggleFullscreen };
