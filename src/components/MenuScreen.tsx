@@ -1,7 +1,12 @@
 import { CandyButton, IconButton, useFullscreen } from "./ui";
 import { ZombieSprite, TankSprite, HumanSprite, RunnerSprite } from "./Sprites";
 import type { Progress } from "../game/types";
+import { sfx } from "../game/sound";
+import { cn } from "../utils/cn";
 import menuBg from "../assets/menu-bg.jpg";
+
+const BUG_REPORT_URL = "mailto:amirali671@proton.me?subject=Bug%20report%20-%20zombie%20smasher";
+const PORTFOLIO_URL = "https://amir-ali.me";
 
 interface Props {
   progress: Progress;
@@ -69,8 +74,8 @@ export default function MenuScreen({ progress, onPlay, onEndless, onVersus, onTo
         </div>
       </div>
 
-      {/* buttons */}
-      <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-4 px-6 pb-10">
+      {/* buttons: fullscreen raises them above the browser's exit-fullscreen notice */}
+      <div className={cn("relative z-10 flex w-full max-w-sm flex-col items-center gap-4 px-6", isFullscreen ? "pb-24" : "pb-14")}>
         <CandyButton color="green" size="lg" className="anim-glow w-full" onClick={onPlay}>
           ▶ PLAY
         </CandyButton>
@@ -86,6 +91,26 @@ export default function MenuScreen({ progress, onPlay, onEndless, onVersus, onTo
           </div>
         )}
       </div>
+
+      {/* footer links */}
+      <a
+        href={BUG_REPORT_URL}
+        onClick={() => sfx.click()}
+        className="hud-pill absolute bottom-2 left-3 z-10 px-3 py-0.5 text-xs font-extrabold text-bone/90"
+      >
+        🐞 Report a bug
+      </a>
+      <a
+        href={PORTFOLIO_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={() => sfx.click()}
+        aria-label="Visit Amir Ali's portfolio"
+        className="brand-link absolute bottom-2 right-3 z-10 flex items-center gap-1 rounded-full px-3 py-0.5 text-xs font-extrabold text-bone"
+      >
+        🧠 Meet the brains: <span className="text-pumpkin">Amir Ali</span>
+        <span className="brand-arrow">→</span>
+      </a>
     </div>
   );
 }

@@ -82,5 +82,7 @@ export const SCORE = {
 
 export const MAX_BOMBS = 3;
 export const BOMB_DROP_CHANCE = 0.7;
+export const HEART_DROP_CHANCE = 0.2;
+export const PICKUP_TTL = 6; // seconds a drop stays on the field
 export const BOMB_RADIUS = 26; // % of field width
 

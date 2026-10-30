@@ -1,11 +1,11 @@
 import { useEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import type { Effect, Entity, EntityKind, GameMode, GamePhase, OpponentState, Progress, WaveConfig } from "../game/types";
-import { BOMB_DROP_CHANCE, BOMB_RADIUS, LEVELS, MAX_BOMBS, MAX_HEARTS, SCORE, getEndlessWave, getLevelWave } from "../game/config";
+import type { Effect, Entity, EntityKind, GameMode, GamePhase, OpponentState, Pickup, PickupKind, Progress, WaveConfig } from "../game/types";
+import { BOMB_DROP_CHANCE, BOMB_RADIUS, HEART_DROP_CHANCE, LEVELS, MAX_BOMBS, MAX_HEARTS, PICKUP_TTL, SCORE, getEndlessWave, getLevelWave } from "../game/config";
 import { sfx } from "../game/sound";
 import { cn } from "../utils/cn";
 import type { NetSession } from "../game/net";
 import { CandyButton, Hearts, IconButton, Panel, Ribbon, Stars, useFullscreen } from "./ui";
-import { BombIcon, Fence, HumanSprite, RunnerSprite, Splat, TankSprite, TrophyIcon, ZombieSprite } from "./Sprites";
+import { BombIcon, Fence, HeartIcon, HumanSprite, RunnerSprite, Splat, TankSprite, TrophyIcon, ZombieSprite } from "./Sprites";
 import graveyardBg from "../assets/graveyard-bg.jpg";
 
 interface Props {
@@ -42,6 +42,7 @@ interface GameState {
   groanTimer: number;
   entities: Entity[];
   effects: Effect[];
+  pickups: Pickup[];
   hearts: number;
   score: number;
   combo: number;
@@ -100,6 +101,7 @@ function initialState(mode: GameMode): GameState {
     groanTimer: 1.2,
     entities: [],
     effects: [],
+    pickups: [],
     hearts: MAX_HEARTS,
     score: 0,
     combo: 0,
@@ -304,6 +306,30 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
     return { pts, mult };
   };
 
+  // runners may leave a pickup behind; it stays on the field until tapped or expired
+  const dropLoot = (s: GameState, e: Entity) => {
+    if (e.kind !== "runner") return;
+    const pending = (kind: PickupKind) => s.pickups.filter((p) => p.kind === kind).length;
+    let kind: PickupKind | null = null;
+    if (s.hearts + pending("heart") < MAX_HEARTS && Math.random() < HEART_DROP_CHANCE) kind = "heart";
+    else if (s.bombs + pending("bomb") < MAX_BOMBS && Math.random() < BOMB_DROP_CHANCE) kind = "bomb";
+    if (!kind) return;
+    s.pickups.push({
+      id: s.nextId++,
+      kind,
+      x: Math.max(10, Math.min(90, e.x)),
+      y: Math.max(10, Math.min(68, e.y)), // stay clear of the HUD, fence and bomb button
+      expiresAt: s.t + PICKUP_TTL,
+    });
+  };
+
+  const collect = (s: GameState, p: Pickup) => {
+    if (p.kind === "heart") s.hearts = Math.min(MAX_HEARTS, s.hearts + 1);
+    else s.bombs = Math.min(MAX_BOMBS, s.bombs + 1);
+    addEffect(s, { type: "pickup", x: p.x, y: p.y - 10, text: p.kind === "heart" ? "+1 HEART!" : "+1 BOMB!", ttl: 1.1, item: p.kind });
+    sfx.pickup();
+  };
+
   const detonate = (s: GameState, x: number, y: number) => {
     if (s.bombs <= 0) return;
     s.bombs -= 1;
@@ -324,6 +350,7 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
         total += pts;
         kills += 1;
         addEffect(s, { type: "splat", x: e.x, y: e.y, ttl: 0.7, color: e.kind === "tank" ? "#a855f7" : "#6fd622" });
+        dropLoot(s, e);
       } else {
         if (inBlast && e.kind === "human") {
           addEffect(s, { type: "score", x: e.x, y: e.y - 8, text: "PHEW!", ttl: 0.8, color: "#8fd8ff" });
@@ -398,11 +425,16 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
     }
     s.entities = survivors;
 
+    s.pickups = s.pickups.filter((p) => s.t < p.expiresAt);
+
     if (s.combo > 0 && s.t > s.comboUntil) s.combo = 0;
 
     if (s.phase === "running" && s.queue.length === 0 && s.entities.length === 0) {
       s.phase = "cleared";
       s.phaseUntil = s.t + 1.3;
+      // the wave is over, so hand over anything still on the field
+      s.pickups.forEach((p) => collect(s, p));
+      s.pickups = [];
       reportEndless(s, s.wave + 1); // persist endless progress wave-by-wave
     }
   };
@@ -451,12 +483,22 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
     else sfx.splat();
     if (s.combo > 0 && s.combo % 4 === 0) sfx.combo(mult);
 
-    // runners randomly drop bomb pickups
-    if (e.kind === "runner" && s.bombs < MAX_BOMBS && Math.random() < BOMB_DROP_CHANCE) {
-      s.bombs += 1;
-      addEffect(s, { type: "pickup", x: e.x, y: e.y - 14, text: "+1 BOMB!", ttl: 1.1 });
-      sfx.pickup();
+    dropLoot(s, e);
+  };
+
+  const hitPickup = (p: Pickup, ev: PointerEvent) => {
+    ev.stopPropagation();
+    ev.preventDefault();
+    const s = g.current;
+    if (s.phase !== "running" || s.paused) return;
+
+    if (s.armed) {
+      detonate(s, p.x, p.y);
+      return;
     }
+
+    s.pickups = s.pickups.filter((x) => x.id !== p.id);
+    collect(s, p);
   };
 
   const fieldTap = (ev: PointerEvent<HTMLDivElement>) => {
@@ -531,11 +573,11 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
     mode.type === "level" && mode.level === 2 && s.wave === 0
       ? "New: TANK zombie - tap it twice!"
       : mode.type === "level" && mode.level === 3 && s.wave === 0
-        ? "New: RUNNER - fast, but drops 💣 bombs!"
+        ? "New: RUNNER - tap the 💣 and ❤️ it drops!"
         : isVersus && s.wave === 0
           ? "Outlast and outscore your rival!"
           : isEndless && s.wave === 0
-            ? "Smash runners for 💣 bombs. Survive!"
+            ? "Smash runners, tap their 💣 and ❤️ drops!"
             : isEndless || isVersus
               ? "It's getting faster..."
               : undefined;
@@ -546,7 +588,7 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
         {/* ---------------- HUD ---------------- */}
         <div className="relative z-30 flex flex-col gap-1.5 px-3 pt-3 pb-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="hud-pill flex items-center gap-2 px-3 py-1.5">
+            <div className="hud-pill flex min-w-0 items-center gap-1.5 px-2.5 py-1.5 md:gap-2 md:px-3">
               <span className="text-candy text-sm leading-none text-toxic md:text-base">{hudTitle}</span>
               <span className="h-4 w-px bg-white/20" />
               <span className="text-xs font-black text-bone md:text-sm">
@@ -554,25 +596,25 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
                 {levelDef && <span className="text-bone/50"> / {s.totalWaves}</span>}
               </span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <div className="hud-pill px-2.5 py-1">
-                <Hearts count={s.hearts} lostAt={s.heartLostAt} />
+            <div className="flex shrink-0 items-center gap-1.5">
+              <div className="hud-pill px-2 py-1">
+                <Hearts count={s.hearts} lostAt={s.heartLostAt} size="h-5 w-5 md:h-8 md:w-8" />
               </div>
-              <IconButton color="blue" onClick={toggleFullscreen} aria-label="Fullscreen">
+              <IconButton color="blue" className="h-9 w-9 md:h-12 md:w-12" onClick={toggleFullscreen} aria-label="Fullscreen">
                 {isFullscreen ? "⤡" : "⛶"}
               </IconButton>
-              <IconButton color="purple" onClick={togglePause} aria-label="Pause">
+              <IconButton color="purple" className="h-9 w-9 md:h-12 md:w-12" onClick={togglePause} aria-label="Pause">
                 {s.paused ? "▶" : "❚❚"}
               </IconButton>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <div className="hud-pill flex min-w-[6.5rem] items-center gap-1.5 px-3 py-1">
               <span className="text-pumpkin">★</span>
               <span className="text-candy text-base leading-none text-bone md:text-lg">{s.score.toLocaleString()}</span>
             </div>
             {isVersus ? (
-              <div className={cn("hud-pill flex items-center gap-1.5 px-2.5 py-1", o.over && "opacity-70")}>
+              <div className={cn("hud-pill ml-auto flex items-center gap-1.5 px-2.5 py-1", o.over && "opacity-70")}>
                 <span className="text-xs">⚔</span>
                 <span className="text-[10px] font-black text-pumpkin">RIVAL</span>
                 {o.left ? (
@@ -589,12 +631,12 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
                 <span className="text-pumpkin">🏆</span> BEST {highScore.toLocaleString()}
               </div>
             )}
-            <div className="relative h-5 flex-1 overflow-hidden rounded-full border-2 border-grape/80 bg-night/80 shadow-inner">
+            <div className={cn("relative h-5 flex-1 overflow-hidden rounded-full border-2 border-grape/80 bg-night/80 shadow-inner", isVersus && "basis-full")}>
               <div
                 className="h-full rounded-full bg-gradient-to-r from-toxic-dark to-toxic transition-[width] duration-200"
                 style={{ width: `${progressPct}%` }}
               />
-              <span className="absolute inset-0 flex items-center justify-center text-[10px] font-black text-white drop-shadow">
+              <span className="absolute inset-0 flex items-center justify-center whitespace-nowrap text-[10px] font-black text-white drop-shadow">
                 {s.killed} / {s.waveZombies} smashed
               </span>
             </div>
@@ -677,6 +719,22 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
             );
           })}
 
+          {/* pickups */}
+          {s.phase === "running" &&
+            s.pickups.map((p) => (
+              <div
+                key={p.id}
+                onPointerDown={(ev) => hitPickup(p, ev)}
+                aria-label={p.kind === "heart" ? "Collect heart" : "Collect bomb"}
+                className="absolute z-[280] flex h-16 w-16 cursor-pointer items-center justify-center"
+                style={{ left: `${p.x}%`, top: `${p.y}%`, translate: "-50% -50%" }}
+              >
+                <div key={s.t > p.expiresAt - 1.5 ? "expiring" : "fresh"} className={cn("pickup-orb flex h-14 w-14 items-center justify-center rounded-full", s.t > p.expiresAt - 1.5 ? "anim-pickup-expire" : "anim-pickup")}>
+                  {p.kind === "heart" ? <HeartIcon className="h-9 w-9" /> : <BombIcon className="h-9 w-9" />}
+                </div>
+              </div>
+            ))}
+
           {/* effects */}
           {s.effects.map((fx) => {
             if (fx.type === "splat")
@@ -706,7 +764,7 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
             if (fx.type === "pickup")
               return (
                 <div key={fx.id} className="anim-float pointer-events-none absolute z-[300] whitespace-nowrap text-center" style={{ left: `${fx.x}%`, top: `${fx.y}%`, translate: "-50% -50%" }}>
-                  <BombIcon className="mx-auto h-10 w-10" />
+                  {fx.item === "heart" ? <HeartIcon className="mx-auto h-10 w-10" /> : <BombIcon className="mx-auto h-10 w-10" />}
                   <div className="text-candy text-outline-sm text-xl text-pumpkin md:text-2xl">{fx.text}</div>
                 </div>
               );
@@ -771,7 +829,7 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
               <TutorialCard label="TAP x2" sub="Slow but tough" tone="purple">
                 <TankSprite />
               </TutorialCard>
-              <TutorialCard label="FAST!" sub="May drop 💣 bombs" tone="orange">
+              <TutorialCard label="FAST!" sub="May drop 💣 or ❤️" tone="orange">
                 <RunnerSprite />
               </TutorialCard>
               <TutorialCard label="DON'T!" sub="Costs a heart" tone="red">

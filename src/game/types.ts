@@ -17,6 +17,16 @@ export interface Entity {
 
 export type EffectType = "splat" | "score" | "oops" | "miss" | "escape" | "boom" | "pickup";
 
+export type PickupKind = "bomb" | "heart";
+
+export interface Pickup {
+  id: number;
+  kind: PickupKind;
+  x: number;
+  y: number;
+  expiresAt: number; // game time
+}
+
 export interface Effect {
   id: number;
   type: EffectType;
@@ -26,6 +36,7 @@ export interface Effect {
   createdAt: number;
   ttl: number;
   color?: string;
+  item?: PickupKind;
 }
 
 export interface WaveConfig {
