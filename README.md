@@ -4,7 +4,7 @@ A cartoon zombie-smashing game that runs in your browser and installs as a PWA. 
 
 ![Zombie Smasher gameplay](docs/promo.gif)
 
-[Watch the video version](docs/promo.mp4)
+**[Play now](https://zombie-smasher.vercel.app)** · [Watch the video version](docs/promo.mp4)
 
 ## Features
 
