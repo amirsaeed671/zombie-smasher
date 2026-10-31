@@ -1,4 +1,5 @@
-import { CandyButton, IconButton, useFullscreen } from "./ui";
+import { useState } from "react";
+import { CandyButton, IconButton, InstallHint, useFullscreen } from "./ui";
 import { ZombieSprite, TankSprite, HumanSprite, RunnerSprite } from "./Sprites";
 import type { Progress } from "../game/types";
 import { sfx } from "../game/sound";
@@ -18,7 +19,8 @@ interface Props {
 
 export default function MenuScreen({ progress, onPlay, onEndless, onVersus, onToggleMute }: Props) {
   const totalStars = Object.values(progress.stars).reduce((a, b) => a + b, 0);
-  const { isFullscreen, toggleFullscreen } = useFullscreen();
+  const { isFullscreen, toggleFullscreen, canFullscreen, needsInstall } = useFullscreen();
+  const [installHint, setInstallHint] = useState(false);
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden">
       <img src={menuBg} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
@@ -31,9 +33,11 @@ export default function MenuScreen({ progress, onPlay, onEndless, onVersus, onTo
           <span className="text-pumpkin">★</span> {totalStars} / 36
         </div>
         <div className="flex items-center gap-2">
-          <IconButton color="blue" onClick={toggleFullscreen} aria-label="Toggle fullscreen">
-            {isFullscreen ? "⤡" : "⛶"}
-          </IconButton>
+          {(canFullscreen || needsInstall) && (
+            <IconButton color="blue" onClick={canFullscreen ? toggleFullscreen : () => setInstallHint(true)} aria-label="Toggle fullscreen">
+              {isFullscreen ? "⤡" : "⛶"}
+            </IconButton>
+          )}
           <IconButton color="purple" onClick={onToggleMute} aria-label="Toggle sound">
             {progress.muted ? "🔇" : "🔊"}
           </IconButton>
@@ -91,6 +95,8 @@ export default function MenuScreen({ progress, onPlay, onEndless, onVersus, onTo
           </div>
         )}
       </div>
+
+      {installHint && <InstallHint onClose={() => setInstallHint(false)} />}
 
       {/* footer links */}
       <a

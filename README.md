@@ -23,6 +23,10 @@ npm run dev
 
 Build for production with `npm run build`, then check the result with `npm run preview`.
 
+## Error reporting
+
+Set `VITE_SENTRY_DSN` to send anonymous crash and multiplayer connection reports to Sentry. See `.env.example`. Reporting stays off when it's empty.
+
 ## Built with
 
 React, TypeScript, Vite, Tailwind CSS and PeerJS.

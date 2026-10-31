@@ -48,7 +48,13 @@ export function IconButton({ className, children, color = "purple", onClick, ...
   );
 }
 
-/** Fullscreen toggle backed by the Fullscreen API. */
+const isInstalled = () =>
+  typeof window !== "undefined" &&
+  !document.fullscreenElement &&
+  (window.matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true);
+
+/** Fullscreen toggle backed by the Fullscreen API, which iPhones don't provide. */
 export function useFullscreen() {
   const [isFullscreen, setIsFullscreen] = useState(
     typeof document !== "undefined" && !!document.fullscreenElement,
@@ -65,7 +71,29 @@ export function useFullscreen() {
       document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
     }
   }, []);
-  return { isFullscreen, toggleFullscreen };
+  const canFullscreen = typeof document !== "undefined" && !!document.documentElement.requestFullscreen && !isInstalled();
+  const needsInstall = !canFullscreen && !isInstalled();
+  return { isFullscreen, toggleFullscreen, canFullscreen, needsInstall };
+}
+
+/** iPhone browsers can't go fullscreen, but the installed app runs without browser bars. */
+export function InstallHint({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-night/80 px-6" onClick={onClose}>
+      <Panel className="w-full max-w-xs">
+        <Ribbon tone="purple">FULLSCREEN</Ribbon>
+        <p className="text-sm font-extrabold text-bone/90">iPhone browsers don't let games go fullscreen. Install the game instead:</p>
+        <ol className="mt-3 space-y-1 text-left text-sm font-extrabold text-bone">
+          <li>1. Tap the Share button</li>
+          <li>2. Tap "Add to Home Screen"</li>
+          <li>3. Open Zombie Smasher from your home screen</li>
+        </ol>
+        <CandyButton color="green" size="sm" className="mt-4" onClick={onClose}>
+          GOT IT
+        </CandyButton>
+      </Panel>
+    </div>
+  );
 }
 
 export function Panel({ className, children }: { className?: string; children: ReactNode }) {

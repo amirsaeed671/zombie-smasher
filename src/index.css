@@ -19,6 +19,11 @@ html, body, #root {
   overscroll-behavior: none;
 }
 
+/* the installed iPhone app draws under the notch and home bar */
+#root {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
 body {
   font-family: var(--font-body);
   background: #1b0f2b;

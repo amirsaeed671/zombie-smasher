@@ -127,7 +127,7 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
   const [tutorial, setTutorial] = useState(mode.type === "level" && mode.level === 1);
   const tutorialRef = useRef(tutorial);
   tutorialRef.current = tutorial;
-  const { isFullscreen, toggleFullscreen } = useFullscreen();
+  const { isFullscreen, toggleFullscreen, canFullscreen } = useFullscreen();
 
   // ---- multiplayer -----------------------------------------------------
   const isVersus = mode.type === "versus";
@@ -600,9 +600,11 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
               <div className="hud-pill px-2 py-1">
                 <Hearts count={s.hearts} lostAt={s.heartLostAt} size="h-5 w-5 md:h-8 md:w-8" />
               </div>
-              <IconButton color="blue" className="h-9 w-9 md:h-12 md:w-12" onClick={toggleFullscreen} aria-label="Fullscreen">
-                {isFullscreen ? "⤡" : "⛶"}
-              </IconButton>
+              {canFullscreen && (
+                <IconButton color="blue" className="h-9 w-9 md:h-12 md:w-12" onClick={toggleFullscreen} aria-label="Fullscreen">
+                  {isFullscreen ? "⤡" : "⛶"}
+                </IconButton>
+              )}
               <IconButton color="purple" className="h-9 w-9 md:h-12 md:w-12" onClick={togglePause} aria-label="Pause">
                 {s.paused ? "▶" : "❚❚"}
               </IconButton>
@@ -612,6 +614,14 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
             <div className="hud-pill flex min-w-[6.5rem] items-center gap-1.5 px-3 py-1">
               <span className="text-pumpkin">★</span>
               <span className="text-candy text-base leading-none text-bone md:text-lg">{s.score.toLocaleString()}</span>
+            </div>
+            <div
+              key={s.bombs}
+              aria-label={`${s.bombs} of ${MAX_BOMBS} bombs`}
+              className={cn("hud-pill flex items-center gap-1 px-2 py-1 text-sm font-black", s.bombs > 0 ? "anim-pop text-pumpkin" : "text-bone/40")}
+            >
+              <BombIcon className={cn("h-4 w-4", s.bombs === 0 && "opacity-40 grayscale")} />
+              {s.bombs}/{MAX_BOMBS}
             </div>
             {isVersus ? (
               <div className={cn("hud-pill ml-auto flex items-center gap-1.5 px-2.5 py-1", o.over && "opacity-70")}>
@@ -672,7 +682,7 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
           {/* armed banner */}
           {s.armed && (
             <div className="pointer-events-none absolute inset-x-0 top-10 z-40 text-center">
-              <div className="anim-pop text-candy text-outline-sm inline-block text-2xl text-pumpkin md:text-3xl">
+              <div className="anim-pop text-candy text-outline-sm inline-block text-xl text-pumpkin md:text-3xl">
                 💣 TAP ANYWHERE TO BOMB!
               </div>
             </div>
@@ -776,20 +786,22 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
           })}
 
           {/* bomb button */}
-          <button
-            onPointerDown={toggleArmed}
-            disabled={s.bombs <= 0}
-            aria-label="Use bomb"
-            className={cn(
-              "btn-candy absolute bottom-16 right-3 z-[320] flex h-16 w-16 flex-col items-center justify-center md:bottom-20 md:h-[4.5rem] md:w-[4.5rem]",
-              s.armed ? "btn-red anim-armed" : "btn-orange",
-            )}
-          >
-            <BombIcon className="h-8 w-8 md:h-9 md:w-9" />
-            <span className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-night bg-bone text-xs font-black text-night">
-              {s.bombs}
-            </span>
-          </button>
+          <div className="absolute bottom-16 right-3 z-[320] md:bottom-20">
+            <button
+              onPointerDown={toggleArmed}
+              disabled={s.bombs <= 0}
+              aria-label="Use bomb"
+              className={cn(
+                "btn-candy flex h-16 w-16 flex-col items-center justify-center md:h-[4.5rem] md:w-[4.5rem]",
+                s.armed ? "btn-red anim-armed" : "btn-orange",
+              )}
+            >
+              <BombIcon className="h-8 w-8 md:h-9 md:w-9" />
+              <span key={s.bombs} className="anim-pop absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-night bg-pumpkin text-sm font-black text-night">
+                {s.bombs}
+              </span>
+            </button>
+          </div>
 
           {/* fence */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[220] h-12 md:h-14">
@@ -872,9 +884,11 @@ export default function GameScreen({ mode, progress, session, onExit, onLevelCom
                 <button onClick={onToggleMute} className="rounded-full px-3 py-1 text-xs font-extrabold text-bone/70 hover:text-bone">
                   {progress.muted ? "🔇 Sound off" : "🔊 Sound on"}
                 </button>
-                <button onClick={toggleFullscreen} className="rounded-full px-3 py-1 text-xs font-extrabold text-bone/70 hover:text-bone">
-                  {isFullscreen ? "⤡ Exit fullscreen" : "⛶ Fullscreen"}
-                </button>
+                {canFullscreen && (
+                  <button onClick={toggleFullscreen} className="rounded-full px-3 py-1 text-xs font-extrabold text-bone/70 hover:text-bone">
+                    {isFullscreen ? "⤡ Exit fullscreen" : "⛶ Fullscreen"}
+                  </button>
+                )}
               </div>
             </div>
           </Panel>

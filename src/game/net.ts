@@ -2,6 +2,7 @@
    Rooms are identified by short human-friendly codes (no 0/O/1/I ambiguity). */
 import Peer from "peerjs";
 import type { DataConnection } from "peerjs";
+import { reportNetIssue } from "./telemetry";
 
 export type NetMsg =
   | { t: "start" }
@@ -35,10 +36,14 @@ export function normalizeCode(raw: string): string {
     .slice(0, 4);
 }
 
+const CONNECT_TIMEOUT_MS = 20000;
+
 const peerId = (code: string) => `zmbsmash-room-${code.toLowerCase()}`;
 
+const errType = (err: unknown) => (err as { type?: string })?.type;
+
 function errText(err: unknown): string {
-  const type = (err as { type?: string })?.type;
+  const type = errType(err);
   switch (type) {
     case "peer-unavailable":
       return "Room not found. Double-check the code!";
@@ -58,6 +63,27 @@ export class NetSession {
   code = "";
   private events: NetEvents = {};
   private destroyed = false;
+  private rivalLeft = false;
+
+  private get role() {
+    return this.isHost ? ("host" as const) : ("guest" as const);
+  }
+
+  /** Mistyped room codes are normal play, so they aren't failures worth reporting. */
+  private reportPeerError(err: unknown) {
+    if (errType(err) !== "peer-unavailable") reportNetIssue("peer-error", { role: this.role, type: errType(err) });
+  }
+
+  /** Report a WebRTC link that never opened, then run `onExpired`. Returns a cancel function. */
+  private watchConnect(conn: DataConnection, onExpired?: () => void) {
+    const timer = setTimeout(() => {
+      if (this.destroyed || conn.open) return;
+      reportNetIssue("connect-timeout", { role: this.role, ice: conn.peerConnection?.iceConnectionState });
+      conn.close();
+      onExpired?.();
+    }, CONNECT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }
 
   setEvents(e: NetEvents) {
     this.events = e;
@@ -74,13 +100,18 @@ export class NetSession {
   private wireConn(conn: DataConnection) {
     this.conn = conn;
     conn.on("data", (d) => {
+      if ((d as NetMsg).t === "leave") this.rivalLeft = true;
       if (!this.destroyed) this.events.onMessage?.(d as NetMsg);
     });
     conn.on("close", () => {
-      if (!this.destroyed) this.events.onClosed?.();
+      if (this.destroyed) return;
+      if (!this.rivalLeft) reportNetIssue("match-dropped", { role: this.role, ice: conn.peerConnection?.iceConnectionState });
+      this.events.onClosed?.();
     });
-    conn.on("error", () => {
-      if (!this.destroyed) this.events.onClosed?.();
+    conn.on("error", (err) => {
+      if (this.destroyed) return;
+      reportNetIssue("connection-error", { role: this.role, type: errType(err), ice: conn.peerConnection?.iceConnectionState });
+      this.events.onClosed?.();
     });
   }
 
@@ -98,7 +129,9 @@ export class NetSession {
         onRoomReady(code);
       });
       p.on("connection", (conn) => {
+        const cancelWatch = this.watchConnect(conn);
         conn.on("open", () => {
+          cancelWatch();
           if (this.destroyed) return;
           this.wireConn(conn);
           this.events.onConnected?.();
@@ -106,7 +139,7 @@ export class NetSession {
       });
       p.on("error", (err) => {
         if (this.destroyed) return;
-        if ((err as { type?: string }).type === "unavailable-id" && tries < 5) {
+        if (errType(err) === "unavailable-id" && tries < 5) {
           try {
             p.destroy();
           } catch {
@@ -114,6 +147,7 @@ export class NetSession {
           }
           attempt(tries + 1);
         } else {
+          this.reportPeerError(err);
           this.events.onError?.(errText(err));
         }
       });
@@ -129,17 +163,26 @@ export class NetSession {
     p.on("open", () => {
       if (this.destroyed) return;
       const conn = p.connect(peerId(code), { reliable: true });
+      const cancelWatch = this.watchConnect(conn, () => {
+        this.events.onError?.("Couldn't reach your rival. Try another network.");
+      });
       conn.on("open", () => {
+        cancelWatch();
         if (this.destroyed) return;
         this.wireConn(conn);
         this.events.onConnected?.();
       });
-      conn.on("error", () => {
-        if (!this.destroyed) this.events.onError?.("Connection failed. Try again.");
+      conn.on("error", (err) => {
+        cancelWatch();
+        if (this.destroyed) return;
+        reportNetIssue("connection-error", { role: this.role, type: errType(err), ice: conn.peerConnection?.iceConnectionState });
+        this.events.onError?.("Connection failed. Try again.");
       });
     });
     p.on("error", (err) => {
-      if (!this.destroyed) this.events.onError?.(errText(err));
+      if (this.destroyed) return;
+      this.reportPeerError(err);
+      this.events.onError?.(errText(err));
     });
   }
 
