@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import type { Effect, Entity, EntityKind, GameMode, GamePhase, OpponentState, Pickup, PickupKind, Progress, WaveConfig } from "../game/types";
 import { BOMB_DROP_CHANCE, BOMB_RADIUS, HEART_DROP_CHANCE, LEVELS, MAX_BOMBS, MAX_HEARTS, PICKUP_TTL, SCORE, getEndlessWave, getLevelWave } from "../game/config";
+import { buildQueue } from "../game/queue";
 import { sfx } from "../game/sound";
 import { cn } from "../utils/cn";
 import type { NetSession } from "../game/net";
@@ -60,30 +61,8 @@ interface GameState {
 }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
-const shuffle = <T,>(arr: T[]) => {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-};
-
 function waveConfig(mode: GameMode, wave: number): WaveConfig {
   return mode.type === "level" ? getLevelWave(mode.level, wave) : getEndlessWave(wave);
-}
-
-function buildQueue(c: WaveConfig): EntityKind[] {
-  const q: EntityKind[] = [
-    ...Array<EntityKind>(c.zombies).fill("zombie"),
-    ...Array<EntityKind>(c.tanks).fill("tank"),
-    ...Array<EntityKind>(c.runners).fill("runner"),
-    ...Array<EntityKind>(c.humans).fill("human"),
-  ];
-  shuffle(q);
-  // never open a wave with a human — keep the first tap honest
-  const firstZ = q.findIndex((k) => k !== "human");
-  if (firstZ > 0) [q[0], q[firstZ]] = [q[firstZ], q[0]];
-  return q;
 }
 
 function initialState(mode: GameMode): GameState {

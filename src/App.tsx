@@ -3,9 +3,8 @@ import MenuScreen from "./components/MenuScreen";
 import LevelSelect from "./components/LevelSelect";
 import GameScreen from "./components/GameScreen";
 import MultiplayerScreen from "./components/MultiplayerScreen";
-import { loadProgress, saveProgress } from "./game/storage";
+import { loadProgress, recordEndlessResult, recordLevelResult, saveProgress } from "./game/storage";
 import { setMuted, unlockAudio } from "./game/sound";
-import { LEVELS } from "./game/config";
 import type { NetSession } from "./game/net";
 import type { GameMode, Progress } from "./game/types";
 
@@ -31,21 +30,12 @@ export default function App() {
   const toggleMute = useCallback(() => setProgress((p) => ({ ...p, muted: !p.muted })), []);
 
   const handleLevelComplete = useCallback((level: number, stars: number, score: number) => {
-    setProgress((p) => ({
-      ...p,
-      unlocked: Math.max(p.unlocked, Math.min(level + 1, LEVELS.length)),
-      stars: { ...p.stars, [level]: Math.max(p.stars[level] ?? 0, stars) },
-      bestScores: { ...p.bestScores, [level]: Math.max(p.bestScores[level] ?? 0, score) },
-    }));
+    setProgress((p) => recordLevelResult(p, level, stars, score));
   }, []);
 
   // called on every cleared wave, on defeat and on quit → high score always lands in localStorage
   const handleEndlessEnd = useCallback((completedWaves: number, score: number) => {
-    setProgress((p) => ({
-      ...p,
-      endlessBestWave: Math.max(p.endlessBestWave, completedWaves),
-      endlessBestScore: Math.max(p.endlessBestScore, score),
-    }));
+    setProgress((p) => recordEndlessResult(p, completedWaves, score));
   }, []);
 
   const startLevel = useCallback((level: number) => setScreen({ name: "game", mode: { type: "level", level } }), []);
