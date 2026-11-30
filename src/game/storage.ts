@@ -1,3 +1,4 @@
+import { LEVELS } from "./config";
 import type { Progress } from "./types";
 
 const KEY = "zombie-smasher-progress-v1";
@@ -28,4 +29,23 @@ export function saveProgress(p: Progress) {
   } catch {
     /* ignore */
   }
+}
+
+/** Merge a cleared campaign level into progress, keeping the best stars and score. */
+export function recordLevelResult(p: Progress, level: number, stars: number, score: number): Progress {
+  return {
+    ...p,
+    unlocked: Math.max(p.unlocked, Math.min(level + 1, LEVELS.length)),
+    stars: { ...p.stars, [level]: Math.max(p.stars[level] ?? 0, stars) },
+    bestScores: { ...p.bestScores, [level]: Math.max(p.bestScores[level] ?? 0, score) },
+  };
+}
+
+/** Merge an endless run into progress, keeping the best wave and score. */
+export function recordEndlessResult(p: Progress, completedWaves: number, score: number): Progress {
+  return {
+    ...p,
+    endlessBestWave: Math.max(p.endlessBestWave, completedWaves),
+    endlessBestScore: Math.max(p.endlessBestScore, score),
+  };
 }
